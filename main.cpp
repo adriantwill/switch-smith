@@ -2,7 +2,11 @@
 #include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/IOKitKeys.h>
 #include <IOKit/hidsystem/IOLLEvent.h>
+#include <cstdlib>
 #include <iostream>
+#include <string>
+#include <termios.h>
+#include <unistd.h>
 
 using std::cout;
 
@@ -14,31 +18,33 @@ CGEventRef eventCallBack(CGEventTapProxy proxy, CGEventType type,
   int64_t keyCode = CGEventGetIntegerValueField(
       event, kCGKeyboardEventKeycode); // which key cauased this event
   bool raltPressed = flags & NX_DEVICERALTKEYMASK;
-  if (raltPressed && type == kCGEventKeyDown) {
+  if (raltPressed && type == kCGEventKeyDown) { // APPLY IT TO KEYUP TOO
     // CGEventSetFlags(event, 8388864);
     CGEventSetFlags(event, kCGEventFlagMaskShift | kCGEventFlagMaskControl |
                                kCGEventFlagMaskAlternate |
                                kCGEventFlagMaskCommand);
     *dataBool = true;
   }
-  if (!raltPressed && keyCode == 61) {
+  if (raltPressed and keyCode == 61) { // DONT USE 61 HERE
     if (*dataBool == true) {
       *dataBool = false;
     } else {
       CGEventRef saveEsc = CGEventCreateKeyboardEvent(
           CGEventSourceCreate(kCGEventSourceStateCombinedSessionState),
           kVK_Escape, true);
-      CGEventSetFlags(saveEsc, 0);
       CGEventRef saveEscUp = CGEventCreateKeyboardEvent(
           CGEventSourceCreate(kCGEventSourceStateCombinedSessionState),
           kVK_Escape, false);
+      CGEventSetFlags(saveEsc, 0); // DONT REPLACE FN OR CAPS LOG FLAGS
       CGEventSetFlags(saveEscUp, 0);
       CGEventPost(kCGSessionEventTap, saveEsc);
       CGEventPost(kCGSessionEventTap, saveEscUp);
+      CFRelease(saveEsc);
+      CFRelease(saveEscUp);
     }
   }
-  // cout << "Flag: " << flags << "\n";
-  // cout << "KeyCode: " << keyCode << "\n";
+  cout << "Flag: " << flags << "\n";
+  cout << "KeyCode: " << keyCode << "\n";
   return event;
 }
 
@@ -61,4 +67,29 @@ int runLoop() {
   return 0;
 }
 // CHECK FOR ASSESIBLITY BEING ON
-int main() { runLoop(); }
+int main() {
+  const int optionCount = 4;
+  int selected = 0;
+  char input;
+  while (true) {
+    cout << "\x1b[2J";
+    cout << "\x1b[H";
+    for (int i = 0; i < optionCount; i++) {
+      if (selected == i) {
+        cout << ">";
+      } else {
+        cout << " ";
+      }
+      cout << "Row " << i << "\n";
+    }
+    std::cin >> input;
+    if (input == 'j' && selected < optionCount - 1) {
+      selected++;
+    } else if (input == 'k' && selected > 0) {
+      selected--;
+    } else if (input == 'q') {
+      break;
+    }
+  }
+  runLoop();
+}
