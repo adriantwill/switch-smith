@@ -13,49 +13,49 @@ CGEventRef eventCallBack(CGEventTapProxy proxy, CGEventType type,
       CGEventGetFlags(event); // what modifiers are active on this event
   int64_t keyCode = CGEventGetIntegerValueField(
       event, kCGKeyboardEventKeycode); // which key cauased this event
-  if ((flags & NX_DEVICERALTKEYMASK) == 0 && keyCode == 61 &&
-      *dataBool == false) {
-    CGEventSourceRef source =
-        CGEventSourceCreate(kCGEventSourceStateCombinedSessionState);
-    CGEventRef saveCommandDown =
-        CGEventCreateKeyboardEvent(source, kVK_Escape, true);
-    CGEventPost(kCGAnnotatedSessionEventTap, saveCommandDown);
-    cout << "lifed\n";
-  }
-  if (flags & NX_DEVICERALTKEYMASK && type == kCGEventKeyDown) {
+  bool raltPressed = flags & NX_DEVICERALTKEYMASK;
+  if (raltPressed && type == kCGEventKeyDown) {
     // CGEventSetFlags(event, 8388864);
     CGEventSetFlags(event, kCGEventFlagMaskShift | kCGEventFlagMaskControl |
                                kCGEventFlagMaskAlternate |
                                kCGEventFlagMaskCommand);
     *dataBool = true;
-  } else {
-    *dataBool = false;
   }
-  cout << "Flag: " << flags << "\n";
-  cout << "KeyCode: " << keyCode << "\n";
+  if (!raltPressed && keyCode == 61) {
+    if (*dataBool == true) {
+      *dataBool = false;
+    } else {
+      CGEventRef saveEsc = CGEventCreateKeyboardEvent(
+          CGEventSourceCreate(kCGEventSourceStateCombinedSessionState),
+          kVK_Escape, true);
+      CGEventSetFlags(saveEsc, 0);
+      CGEventRef saveEscUp = CGEventCreateKeyboardEvent(
+          CGEventSourceCreate(kCGEventSourceStateCombinedSessionState),
+          kVK_Escape, false);
+      CGEventSetFlags(saveEscUp, 0);
+      CGEventPost(kCGSessionEventTap, saveEsc);
+      CGEventPost(kCGSessionEventTap, saveEscUp);
+    }
+  }
+  // cout << "Flag: " << flags << "\n";
+  // cout << "KeyCode: " << keyCode << "\n";
   return event;
 }
 
 int runLoop() {
   bool pressed = false;
-  bool *pPressed = &pressed;
-  CGEventTapLocation tapLocation = kCGSessionEventTap;
-  CGEventTapPlacement tapPlacement = kCGHeadInsertEventTap;
-  CGEventTapOptions tapOptions = kCGEventTapOptionDefault;
   CGEventMask mask =
       CGEventMaskBit(kCGEventFlagsChanged) | CGEventMaskBit(kCGEventKeyDown);
-  CFMachPortRef handle = CGEventTapCreate(tapLocation, tapPlacement, tapOptions,
-                                          mask, eventCallBack, pPressed);
+  CFMachPortRef handle =
+      CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap,
+                       kCGEventTapOptionDefault, mask, eventCallBack, &pressed);
   if (handle == nullptr) {
-    cout << "help\n";
+    cout << "Event not created, check terminal accessiblity premissions\n";
     return 1;
   }
-  CFAllocatorRef allocator = CFAllocatorGetDefault();
   CFRunLoopSourceRef runloop_source =
-      CFMachPortCreateRunLoopSource(allocator, handle, 0);
-  CFRunLoopRef ref = CFRunLoopGetMain();
-  CFStringRef stringRef = kCFRunLoopDefaultMode;
-  CFRunLoopAddSource(ref, runloop_source, stringRef);
+      CFMachPortCreateRunLoopSource(CFAllocatorGetDefault(), handle, 0);
+  CFRunLoopAddSource(CFRunLoopGetMain(), runloop_source, kCFRunLoopDefaultMode);
   CGEventTapEnable(handle, true);
   CFRunLoopRun();
   return 0;
