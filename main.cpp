@@ -2,11 +2,13 @@
 #include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/IOKitKeys.h>
 #include <IOKit/hidsystem/IOLLEvent.h>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>
 #include <iostream>
+#include <string>
 #include <termios.h>
 #include <unistd.h>
 
@@ -82,7 +84,6 @@ int runDebounceLoop() {
   CFRunLoopSourceRef runloop_source =
       CFMachPortCreateRunLoopSource(CFAllocatorGetDefault(), handle, 0);
   CFRunLoopAddSource(CFRunLoopGetMain(), runloop_source, kCFRunLoopDefaultMode);
-  CGEventTapEnable(handle, true);
   CFRunLoopRun();
   return 0;
 }
@@ -101,9 +102,44 @@ int runLoop() {
   CFRunLoopSourceRef runloop_source =
       CFMachPortCreateRunLoopSource(CFAllocatorGetDefault(), handle, 0);
   CFRunLoopAddSource(CFRunLoopGetMain(), runloop_source, kCFRunLoopDefaultMode);
-  CGEventTapEnable(handle, true);
   CFRunLoopRun();
   return 0;
+}
+void firstMenu(int optionCount, int selected,
+               std::string option_names[optionCount]) {
+
+  for (int i = 0; i < optionCount; i++) {
+    if (selected == i) {
+      cout << ">";
+    } else {
+      cout << " ";
+    }
+    cout << option_names[i] << "\n";
+  }
+}
+void selectSuper() {}
+void selectSuper1(int) {}
+void get_input(int *selected, int *menu, int optionCount, bool *running) {
+  std::array<void (*)(), 2> super_functions = {selectSuper};
+  char input;
+  cin.get(input);
+  if (input == 'j' && *selected < optionCount - 1) {
+    *selected = *selected + 1;
+  } else if (input == 'k' && *selected > 0) {
+    *selected = *selected - 1;
+  } else if (input == 'q') {
+    *running = false;
+  } else if (input == '\n') {
+    switch (*menu) {
+    case 0:
+      *menu = *selected;
+      break;
+    case 1:
+      break;
+    }
+  } else if (input == 'b') {
+    *menu = 0;
+  }
 }
 // CHECK FOR ASSESIBLITY BEING ON
 int main() {
@@ -124,34 +160,32 @@ int main() {
     cout << "second";
     return 1;
   }
-  const int optionCount = 4;
+  const int optionCount = 2;
   int selected = 0;
-  char input;
-  while (true) {
+  int menu = 0;
+  std::string option_names[optionCount] = {"Super Key", "Debounce"};
+  bool running = true;
+  while (running) {
     cout << "\x1b[2J";
     cout << "\x1b[H";
-    for (int i = 0; i < optionCount; i++) {
-      if (selected == i) {
-        cout << ">";
-      } else {
-        cout << " ";
+    if (!menu) {
+      firstMenu(optionCount, selected, option_names);
+      get_input(&selected, &menu, optionCount, &running);
+    } else {
+      switch (selected) {
+      case 0:
+        const int superCount = 2;
+        std::string super_options[superCount] = {"Edit Modifier",
+                                                 "Edit Secondary"};
+        int super_selected = 0;
+        cout << option_names[0] << ":\n";
+        firstMenu(superCount, super_selected, super_options);
+        get_input(&super_selected, &menu, superCount, &running);
+        break;
       }
-      cout << "Row " << i << "\n";
-    }
-    cin.get(input);
-    if (input == 'j' && selected < optionCount - 1) {
-      selected++;
-    } else if (input == 'k' && selected > 0) {
-      selected--;
-    } else if (input == 'q') {
-      break;
-    } else if (input == '\n') {
-      cout << "\x1b[2J";
-      cout << "\x1b[H";
-      cout << "Row " << selected << "\n";
     }
   }
   c = tcsetattr(STDIN_FILENO, TCSANOW, &original);
-  runDebounceLoop();
-  // runLoop();
+  // runDebounceLoop();
+  runLoop();
 }
